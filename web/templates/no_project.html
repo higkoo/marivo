@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}marivo-web · No project{% endblock %}
+{% block content %}
+<h1>No marivo project found</h1>
+<section class="card card-error">
+  <p>marivo-web needs a project root containing <code>marivo.toml</code>. Either:</p>
+  <ul>
+    <li>Run it from inside a marivo project, or</li>
+    <li>Set <code>MARIVO_PROJECT_ROOT=/path/to/project</code>.</li>
+  </ul>
+  <p class="muted">Create a project first with <code>marivo init</code> (the CLI scaffolds <code>marivo.toml</code>, <code>models/</code>, and the agent skills).</p>
+</section>
+{% endblock %}

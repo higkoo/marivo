@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}marivo-web{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://unpkg.com/htmx.org@1.9.12" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">marivo<span>-web</span></a>
+    <nav class="nav">
+      <a href="/">Dashboard</a>
+      <a href="/objects/domain">Domains</a>
+      <a href="/objects/entity">Entities</a>
+      <a href="/objects/measure">Measures</a>
+      <a href="/objects/dimension">Dimensions</a>
+      <a href="/objects/time_dimension">Time dims</a>
+      <a href="/objects/metric">Metrics</a>
+    </nav>
+    {% if project_root %}
+      <span class="project" title="active project root">{{ project_root }}</span>
+    {% endif %}
+  </header>
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

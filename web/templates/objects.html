@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}marivo-web · {{ kind_label }}{% endblock %}
+{% block content %}
+<h1>{{ kind_label }}s</h1>
+<p class="muted"><a href="/new/{{ kind }}">+ Author a new {{ kind_label | lower }}</a></p>
+
+{% if outcome.status == "errored" %}
+  <section class="card card-error">
+    <h2>Project load failed</h2>
+    <ul class="errors">
+      {% for e in outcome.errors %}
+        <li><span class="tag">{{ e.kind }}</span> {{ e.message }} {% if e.hint %}<span class="hint">→ {{ e.hint }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+{% elif not items %}
+  <section class="card"><p class="muted">No {{ kind_label | lower }}s yet.</p></section>
+{% else %}
+  <table class="table">
+    <thead><tr><th>Ref</th><th>Name</th><th>Domain</th><th>Source</th><th></th></tr></thead>
+    <tbody>
+      {% for o in items %}
+        <tr>
+          <td><a href="/objects/{{ kind }}/{{ o.ref }}">{{ o.ref }}</a></td>
+          <td>{{ o.name }}</td>
+          <td>{{ o.domain or "—" }}</td>
+          <td class="muted">{{ o.source_file }}{% if o.source_line %}:{{ o.source_line }}{% endif %}</td>
+          <td>
+            {% set fn = o.source_file | replace('\\', '/') | split('/') %}
+            {% if fn and fn[-1].endswith('.py') and fn[-1] != '_domain.py' and fn[-1] != '__init__.py' %}
+              <form method="post" action="/delete"
+                    onsubmit="return confirm('Delete {{ o.source_file | replace('\\', '/') | split('/') | last }}?');"
+                    class="inline">
+                <input type="hidden" name="domain" value="{{ o.domain or '' }}" />
+                <input type="hidden" name="filename" value="{{ fn[-1] }}" />
+                <input type="hidden" name="kind" value="{{ kind }}" />
+                <button class="btn-link danger" type="submit">delete</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+{% endblock %}

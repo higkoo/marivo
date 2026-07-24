@@ -1,0 +1,62 @@
+{# Fragment swapped into #result-panel by htmx, also included by result.html. #}
+{% set ok = outcome.status == "created" %}
+<div class="card {{ 'card-ok' if ok else 'card-warn' if outcome.status == 'verify_failed' else 'card-error' }}">
+  <h2>
+    {% if outcome.status == "created" %}Verified and written
+    {% elif outcome.status == "verify_failed" %}Written, but verification found issues
+    {% elif outcome.status == "load_failed" %}Rolled back — project failed to load
+    {% else %}Not created{% endif %}
+  </h2>
+
+  <dl class="kv">
+    <dt>Ref</dt><dd><code>{{ outcome.ref_id or "—" }}</code></dd>
+    <dt>File</dt><dd><code>{{ outcome.file_path }}</code></dd>
+  </dl>
+
+  {% if outcome.load_errors %}
+    <h3>Load errors</h3>
+    <ul class="errors">
+      {% for e in outcome.load_errors %}
+        <li><span class="tag">{{ e.kind }}</span> {{ e.message }} {% if e.hint %}<span class="hint">→ {{ e.hint }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if outcome.verify %}
+    {% if outcome.verify.issues %}
+      <h3>Issues ({{ outcome.verify.issues | length }})</h3>
+      <ul class="errors">
+        {% for i in outcome.verify.issues %}
+          <li><span class="tag">{{ i.severity }}</span> <strong>{{ i.kind }}</strong> {{ i.message }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if outcome.verify.warnings %}
+      <h3>Warnings</h3>
+      <ul class="warnings">
+        {% for w in outcome.verify.warnings %}
+          <li><span class="tag warn">{{ w.severity }}</span> <strong>{{ w.kind }}</strong> {{ w.message }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if not outcome.verify.issues and not outcome.verify.warnings %}
+      <p class="ok">No issues or warnings.</p>
+    {% endif %}
+  {% endif %}
+
+  {% if outcome.errors %}
+    <ul class="errors">
+      {% for e in outcome.errors %}<li>{{ e }}</li>{% endfor %}
+    </ul>
+  {% endif %}
+
+  <details class="source">
+    <summary>Generated source</summary>
+    <pre><code>{{ outcome.source }}</code></pre>
+  </details>
+
+  <div class="actions">
+    <a class="btn-link" href="/new/{{ kind_obj.kind }}">Author another</a>
+    <a class="btn-link" href="/objects/{{ kind_obj.kind }}">View list</a>
+  </div>
+</div>

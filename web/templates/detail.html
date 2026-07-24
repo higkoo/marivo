@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}marivo-web · {{ obj.ref }}{% endblock %}
+{% block content %}
+<h1>{{ obj.kind }} · {{ obj.name }}</h1>
+<dl class="kv">
+  <dt>Ref</dt><dd><code>{{ obj.ref }}</code></dd>
+  <dt>Kind</dt><dd>{{ obj.kind }}</dd>
+  <dt>Name</dt><dd>{{ obj.name }}</dd>
+  <dt>Domain</dt><dd>{{ obj.domain or "—" }}</dd>
+  <dt>Source</dt><dd><code>{{ obj.source_file }}{% if obj.source_line %}:{{ obj.source_line }}{% endif %}</code></dd>
+</dl>
+{% if obj.business_definition %}
+  <section class="card"><h2>Business definition</h2><p>{{ obj.business_definition }}</p></section>
+{% endif %}
+<p class="muted"><a href="/objects/{{ kind }}">← Back to {{ kind }} list</a></p>
+{% endblock %}
