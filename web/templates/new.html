@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}marivo-web · New {{ kind_obj.label }}{% endblock %}
+{% block content %}
+<h1>Author · {{ kind_obj.label }}</h1>
+<p class="muted">{{ kind_obj.description }}</p>
+
+{% if errors %}
+  <section class="card card-error">
+    <h2>Fix the following</h2>
+    <ul class="errors">
+      {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+    </ul>
+  </section>
+{% endif %}
+
+<section class="card">
+  <form method="post" action="/new/{{ kind_obj.kind }}"
+        hx-post="/new/{{ kind_obj.kind }}" hx-target="#result-panel" hx-swap="innerHTML">
+    {% for field in kind_obj.fields %}
+      <div class="field">
+        <label for="{{ field.name }}">{{ field.label }}{% if field.required %} <span class="req">*</span>{% endif %}</label>
+
+        {% if field.input == "text" %}
+          <input type="text" id="{{ field.name }}" name="{{ field.name }}"
+                 value="{{ values.get(field.name, field.default) }}"
+                 placeholder="{{ field.placeholder }}" />
+
+        {% elif field.input == "textarea" %}
+          <textarea id="{{ field.name }}" name="{{ field.name }}"
+                    placeholder="{{ field.placeholder }}">{{ values.get(field.name, "") }}</textarea>
+
+        {% elif field.input == "select" %}
+          {% set opts = domains if field.name == "domain" else field.options %}
+          <select id="{{ field.name }}" name="{{ field.name }}">
+            {% if not field.required %}<option value=""></option>{% endif %}
+            {% for opt in opts %}
+              <option value="{{ opt }}" {% if values.get(field.name, field.default) == opt %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+
+        {% elif field.input == "checkbox" %}
+          <label class="checkbox">
+            <input type="checkbox" id="{{ field.name }}" name="{{ field.name }}"
+                   {% if values.get(field.name) in ("on", "true", "True", "1") %}checked{% endif %} />
+            {{ field.label }}
+          </label>
+        {% endif %}
+
+        {% if field.help %}<p class="field-help">{{ field.help }}</p>{% endif %}
+      </div>
+    {% endfor %}
+
+    <div class="actions">
+      <button type="submit" class="btn">Generate &amp; verify</button>
+      <a class="btn-link" href="/objects/{{ kind_obj.kind }}">Cancel</a>
+    </div>
+  </form>
+</section>
+
+<section id="result-panel" class="result-host"></section>
+{% endblock %}
