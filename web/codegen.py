@@ -74,6 +74,21 @@ def _parse_ref_domain(ref: str) -> str:
     return ref.split(".")[1]
 
 
+def _ref_path(ref_id: str) -> str:
+    """Drop the leading kind prefix from a dotted ref id.
+
+    ``entity.sales.orders`` -> ``sales.orders`` (the path form ms.ref.entity accepts).
+    """
+    _, _, rest = ref_id.partition(".")
+    return rest
+
+
+def _datasource_name(ref: str) -> str:
+    """``datasource.warehouse`` -> ``warehouse`` (or return as-is if no prefix)."""
+    _, _, name = ref.partition(".")
+    return name or ref
+
+
 def _ai_context_expr(business_definition: str) -> str:
     bd = business_definition.strip()
     if not bd:
@@ -163,39 +178,41 @@ def render_source(kind: ObjectKind, data: dict[str, str]) -> str:
 
     if kind.kind == "entity":
         name = data["name"].strip()
-        datasource_ref = data["datasource_ref"].strip()
+        domain = data["domain"].strip()
+        datasource_name = _datasource_name(data["datasource_ref"].strip())
         source_kind = data["source_kind"].strip()
         source_arg = data["source_arg"].strip()
         pk = _comma_list(data.get("primary_key", ""))
         pk_repr = ", ".join(repr(p) for p in pk)
         pk_line = f"primary_key=[{pk_repr}],\n    " if pk else ""
         return (
-            f'"""Authored via marivo-web: entity {data["domain"].strip()}.{name}."""\n'
+            f'"""Authored via marivo-web: entity {domain}.{name}."""\n'
             f"import marivo.datasource as md\n"
             f"import marivo.semantic as ms\n"
             f"\n"
             f"{name} = ms.entity(\n"
             f"    name={name!r},\n"
-            f"    datasource=md.ref({datasource_ref!r}),\n"
-            f"    source=ms.{source_kind}({source_arg!r}),\n"
-            f"    {pk_line}{ai}"
+            f"    datasource=ms.ref.datasource({datasource_name!r}),\n"
+            f"    source=md.{source_kind}({source_arg!r}),\n"
+            f"    {pk_line}domain=ms.ref.domain({domain!r}),\n"
+            f"    {ai}"
             f")\n"
         )
 
     if kind.kind == "measure_column":
         name = data["name"].strip()
-        entity_ref = data["entity_ref"].strip()
+        entity_path = _ref_path(data["entity_ref"].strip())
         column = data["column"].strip()
         additivity = data["additivity"].strip()
         unit = data.get("unit", "").strip()
         unit_line = f"unit={unit!r},\n    " if unit else ""
         return (
-            f'"""Authored via marivo-web: measure {entity_ref}.{name}."""\n'
+            f'"""Authored via marivo-web: measure {entity_path}.{name}."""\n'
             f"import marivo.semantic as ms\n"
             f"\n"
             f"{name} = ms.measure_column(\n"
             f"    name={name!r},\n"
-            f"    entity=ms.ref({entity_ref!r}),\n"
+            f"    entity=ms.ref.entity({entity_path!r}),\n"
             f"    column={column!r},\n"
             f"    additivity={additivity!r},\n"
             f"    {unit_line}{ai}"
@@ -204,15 +221,15 @@ def render_source(kind: ObjectKind, data: dict[str, str]) -> str:
 
     if kind.kind == "dimension_column":
         name = data["name"].strip()
-        entity_ref = data["entity_ref"].strip()
+        entity_path = _ref_path(data["entity_ref"].strip())
         column = data["column"].strip()
         return (
-            f'"""Authored via marivo-web: dimension {entity_ref}.{name}."""\n'
+            f'"""Authored via marivo-web: dimension {entity_path}.{name}."""\n'
             f"import marivo.semantic as ms\n"
             f"\n"
             f"{name} = ms.dimension_column(\n"
             f"    name={name!r},\n"
-            f"    entity=ms.ref({entity_ref!r}),\n"
+            f"    entity=ms.ref.entity({entity_path!r}),\n"
             f"    column={column!r},\n"
             f"    {ai}"
             f")\n"
@@ -220,18 +237,18 @@ def render_source(kind: ObjectKind, data: dict[str, str]) -> str:
 
     if kind.kind == "time_dimension_column":
         name = data["name"].strip()
-        entity_ref = data["entity_ref"].strip()
+        entity_path = _ref_path(data["entity_ref"].strip())
         column = data["column"].strip()
         granularity = data["granularity"].strip()
         is_default = data.get("is_default") in ("on", "true", "True", "1")
         default_line = f"is_default={is_default!r},\n    " if is_default else ""
         return (
-            f'"""Authored via marivo-web: time dimension {entity_ref}.{name}."""\n'
+            f'"""Authored via marivo-web: time dimension {entity_path}.{name}."""\n'
             f"import marivo.semantic as ms\n"
             f"\n"
             f"{name} = ms.time_dimension_column(\n"
             f"    name={name!r},\n"
-            f"    entity=ms.ref({entity_ref!r}),\n"
+            f"    entity=ms.ref.entity({entity_path!r}),\n"
             f"    column={column!r},\n"
             f"    granularity={granularity!r},\n"
             f"    {default_line}{ai}"
@@ -240,17 +257,17 @@ def render_source(kind: ObjectKind, data: dict[str, str]) -> str:
 
     if kind.kind == "aggregate":
         name = data["name"].strip()
-        measure_ref = data["measure_ref"].strip()
+        measure_path = _ref_path(data["measure_ref"].strip())
         agg = data["agg"].strip()
         unit = data.get("unit", "").strip()
         unit_line = f"unit={unit!r},\n    " if unit else ""
         return (
-            f'"""Authored via marivo-web: metric {measure_ref.rsplit(".", 1)[0]}.{name}."""\n'
+            f'"""Authored via marivo-web: metric {measure_path.rsplit(".", 1)[0]}.{name}."""\n'
             f"import marivo.semantic as ms\n"
             f"\n"
             f"{name} = ms.aggregate(\n"
             f"    name={name!r},\n"
-            f"    measure=ms.ref({measure_ref!r}),\n"
+            f"    measure=ms.ref.measure({measure_path!r}),\n"
             f"    agg={agg!r},\n"
             f"    {unit_line}{ai}"
             f")\n"
@@ -258,14 +275,14 @@ def render_source(kind: ObjectKind, data: dict[str, str]) -> str:
 
     if kind.kind == "count":
         name = data["name"].strip()
-        entity_ref = data["entity_ref"].strip()
+        entity_path = _ref_path(data["entity_ref"].strip())
         return (
-            f'"""Authored via marivo-web: metric {entity_ref}.{name}."""\n'
+            f'"""Authored via marivo-web: metric {entity_path}.{name}."""\n'
             f"import marivo.semantic as ms\n"
             f"\n"
             f"{name} = ms.count(\n"
             f"    name={name!r},\n"
-            f"    entity=ms.ref({entity_ref!r}),\n"
+            f"    entity=ms.ref.entity({entity_path!r}),\n"
             f"    {ai}"
             f")\n"
         )

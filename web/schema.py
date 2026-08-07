@@ -1,12 +1,13 @@
 """Form schema for the marivo-web authoring UI.
 
-Each ``ObjectKind`` mirrors the static authoring contract exposed by
-``ms.help("<kind>")`` so the web form collects exactly the kwargs the
-matching ``ms.<kind>(...)`` constructor accepts. Only call-form objects
-(those that do not require a Python expression body) are supported in
-this first slice; decorator-form objects (``@ms.dimension``,
-``@ms.measure``, ``@ms.metric``) are out of scope because they need an
-expression body that a form cannot produce safely.
+Each ``ObjectKind`` mirrors the call-form authoring contract of
+``marivo.semantic`` 0.4 (the kwargs the matching ``ms.<kind>(...)``
+constructor accepts) so the web form collects exactly what codegen.py
+needs to emit a valid model file. Only call-form objects (those that do
+not require a Python expression body) are supported in this first slice;
+decorator-form objects (``@ms.dimension``, ``@ms.measure``,
+``@ms.metric``) are out of scope because they need an expression body a
+form cannot produce safely.
 """
 
 from __future__ import annotations
@@ -149,7 +150,7 @@ KINDS: Mapping[str, ObjectKind] = {
                 input="text",
                 required=True,
                 placeholder="datasource.warehouse",
-                help="From md.ref('datasource.warehouse').",
+                help="Datasource name; emitted as ms.ref.datasource(name).",
             ),
             Field(
                 name="source_kind",
@@ -165,7 +166,7 @@ KINDS: Mapping[str, ObjectKind] = {
                 input="text",
                 required=True,
                 placeholder="orders  (table name or file path)",
-                help="Table name for ms.table(...), or a path for parquet/csv/json.",
+                help="Table name for md.table(...), or a path for parquet/csv/json.",
             ),
             Field(
                 name="primary_key",

@@ -22,10 +22,10 @@
   <section class="card">
     <h2>Project ready</h2>
     <div class="counts">
-      {% for k, n in counts.items() %}
-        <a class="count" href="/objects/{{ k }}">
-          <span class="num">{{ n }}</span>
-          <span class="lbl">{{ k }}</span>
+      {% for k in kinds %}
+        <a class="count" href="/objects/{{ k.kind }}">
+          <span class="num">{{ counts.get(k.kind, 0) }}</span>
+          <span class="lbl">{{ k.label }}</span>
         </a>
       {% endfor %}
     </div>
@@ -34,7 +34,7 @@
 
 <section class="card">
   <h2>Author a new object</h2>
-  <p class="muted">Pick an object kind. The form mirrors the <code>ms.help("&lt;kind&gt;")</code> contract; generated files are written to <code>models/semantic/&lt;domain&gt;/</code> and verified with <code>ms.verify_object()</code>.</p>
+  <p class="muted">Pick an object kind. The form mirrors the marivo 0.4 authoring contract; generated files are written to <code>models/semantic/&lt;domain&gt;/</code> and verified with <code>catalog.verify()</code>.</p>
   <div class="kind-grid">
     {% for k in kinds %}
       <a class="kind-card" href="/new/{{ k.kind }}">

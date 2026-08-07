@@ -3,6 +3,12 @@
 All marivo calls are wrapped here so the FastAPI routes stay thin and so
 failures (load errors, verify errors) are normalized into small view
 objects the templates can render without importing marivo themselves.
+
+Targets marivo.semantic 0.4: the catalog exposes typed collections
+(``catalog.domains``, ``catalog.entities``, ...) whose ``.items`` are
+``CatalogEntry`` objects. Each entry has ``name``/``kind``/``path``/``key``
+and a ``details()`` method. Verification runs via ``catalog.verify(ref)``
+where ``ref`` is built by the typed ``ms.ref.<kind>(path)`` factory.
 """
 
 from __future__ import annotations
@@ -17,6 +23,20 @@ from marivo.semantic.errors import SemanticLoadFailed
 
 from codegen import CodegenError, CodegenResult, generate
 from schema import KINDS, ObjectKind
+
+
+# Map a web form "kind" (schema.py key) to the catalog collection attribute
+# on SemanticCatalog. metric-producing kinds (aggregate/count) both map to
+# the metrics collection.
+_COLLECTION_ATTR: dict[str, str] = {
+    "domain": "domains",
+    "entity": "entities",
+    "measure_column": "measures",
+    "dimension_column": "dimensions",
+    "time_dimension_column": "time_dimensions",
+    "aggregate": "metrics",
+    "count": "metrics",
+}
 
 
 @dataclass(frozen=True)
@@ -113,29 +133,49 @@ def load_catalog(root: Path) -> LoadOutcome:
     return LoadOutcome(status="ready", root=root, catalog=catalog)
 
 
+def _collection(catalog: object, kind: str) -> object | None:
+    attr = _COLLECTION_ATTR.get(kind)
+    if attr is None:
+        return None
+    return getattr(catalog, attr, None)
+
+
 def list_domains(outcome: LoadOutcome) -> list[str]:
     if outcome.catalog is None:
         return []
     try:
-        objs = outcome.catalog.list("domain").objects
+        return sorted(e.name for e in outcome.catalog.domains.items)
     except Exception:  # noqa: BLE001
         return []
-    return sorted(o.name for o in objs)
 
 
-def _object_view(obj: object) -> ObjectView:
-    ref = getattr(obj, "ref", None)
-    ref_id = getattr(ref, "id", str(ref))
-    location = getattr(obj, "source_location", None)
-    context = getattr(obj, "context", None)
+def _object_view(entry: object) -> ObjectView:
+    # CatalogEntry.details() is a method returning the typed *Details object.
+    details = entry
+    details_fn = getattr(entry, "details", None)
+    if callable(details_fn):
+        try:
+            details = details_fn()
+        except Exception:  # noqa: BLE001 - fall back to the entry itself
+            details = entry
+
+    kind_obj = getattr(details, "kind", getattr(entry, "kind", ""))
+    # Build a dotted ref id ("entity.sales.orders") from the entry's typed
+    # kind + path so it round-trips through _ref_from_id and the URL routes.
+    path = getattr(entry, "path", "")
+    kind_value = getattr(kind_obj, "value", _kind_str(kind_obj))
+    ref_id = f"{kind_value}.{path}" if path else str(getattr(entry, "key", ""))
+
+    location = getattr(details, "source_location", None)
+    context = getattr(details, "context", None)
     bd = ""
     if context is not None:
         bd = str(getattr(context, "business_definition", "") or "")
     return ObjectView(
         ref=ref_id,
-        kind=_kind_str(getattr(obj, "kind", "")),
-        name=str(getattr(obj, "name", "")),
-        domain=getattr(obj, "domain", None),
+        kind=_kind_str(kind_obj),
+        name=str(getattr(entry, "name", "")),
+        domain=getattr(details, "domain", None),
         source_file=str(getattr(location, "file", "")) if location else "",
         source_line=int(getattr(location, "line", 0)) if location else 0,
         business_definition=bd,
@@ -145,43 +185,59 @@ def _object_view(obj: object) -> ObjectView:
 def list_objects(outcome: LoadOutcome, kind: str) -> list[ObjectView]:
     if outcome.catalog is None:
         return []
+    collection = _collection(outcome.catalog, kind)
+    if collection is None:
+        return []
     try:
-        objs = outcome.catalog.list(kind).objects
+        return [_object_view(e) for e in collection.items]
     except Exception:  # noqa: BLE001
         return []
-    return [_object_view(o) for o in objs]
+
+
+def _ref_from_id(ref_id: str) -> object | None:
+    """Build a typed ref from a dotted id like ``entity.sales.orders``.
+
+    The leading segment is the ref kind (entity/measure/dimension/...); the
+    rest is the path passed to ``ms.ref.<kind>(path)``.
+    """
+    kind, _, path = ref_id.partition(".")
+    factory = getattr(ms.ref, kind, None)
+    if factory is None or not path:
+        return None
+    try:
+        return factory(path)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def get_object(outcome: LoadOutcome, ref: str) -> ObjectView | None:
     if outcome.catalog is None:
         return None
+    ref_obj = _ref_from_id(ref)
+    if ref_obj is None:
+        return None
     try:
-        obj = outcome.catalog.get(ref)
+        entry = outcome.catalog.require(ref_obj)
     except Exception:  # noqa: BLE001
         return None
-    return _object_view(obj)
+    return _object_view(entry)
+
+
+def _issue_view(item: object) -> IssueView:
+    return IssueView(
+        severity=str(getattr(item, "severity", "")),
+        kind=str(getattr(item, "kind", "")),
+        message=str(getattr(item, "message", "")),
+    )
 
 
 def _verify_view(result: object) -> VerifyView:
-    issues = tuple(
-        IssueView(
-            severity=str(getattr(i, "severity", "")),
-            kind=str(getattr(i, "kind", "")),
-            message=str(getattr(i, "message", "")),
-        )
-        for i in getattr(result, "issues", ()) or ()
-    )
-    warnings = tuple(
-        IssueView(
-            severity=str(getattr(w, "severity", "")),
-            kind=str(getattr(w, "kind", "")),
-            message=str(getattr(w, "message", "")),
-        )
-        for w in getattr(result, "warnings", ()) or ()
-    )
+    issues = tuple(_issue_view(i) for i in getattr(result, "issues", ()) or ())
+    warnings = tuple(_issue_view(w) for w in getattr(result, "warnings", ()) or ())
+    ref = getattr(result, "ref", "")
     return VerifyView(
         status=str(getattr(result, "status", "")),
-        ref=str(getattr(result, "ref", "")),
+        ref=str(ref) if not isinstance(ref, str) else ref,
         issues=issues,
         warnings=warnings,
     )
@@ -239,8 +295,19 @@ def write_and_verify(kind: ObjectKind, data: dict[str, str], root: Path) -> Auth
             rolled_back=True,
         )
 
+    ref_obj = _ref_from_id(cg.ref_id)
+    if ref_obj is None:
+        return AuthorOutcome(
+            status="verify_failed",
+            ref_id=cg.ref_id,
+            file_path=cg.file_path,
+            source=cg.source,
+            verify=VerifyView(status="failed", ref=cg.ref_id, issues=(), warnings=()),
+            errors=[f"Could not build a ref for {cg.ref_id!r}."],
+        )
+
     try:
-        result = ms.verify_object(ms.ref(cg.ref_id))
+        result = outcome.catalog.verify(ref_obj)
         verify = _verify_view(result)
     except Exception as exc:  # noqa: BLE001 - keep the file; report verify error
         return AuthorOutcome(
@@ -249,7 +316,7 @@ def write_and_verify(kind: ObjectKind, data: dict[str, str], root: Path) -> Auth
             file_path=cg.file_path,
             source=cg.source,
             verify=VerifyView(status="failed", ref=cg.ref_id, issues=(), warnings=()),
-            errors=[f"verify_object raised: {exc}"],
+            errors=[f"catalog.verify raised: {exc}"],
         )
 
     status = "created" if verify.status == "passed" else "verify_failed"

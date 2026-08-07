@@ -71,7 +71,7 @@ async def index(request: Request) -> HTMLResponse:
     outcome = mio.load_catalog(root)
     counts: dict[str, int] = {}
     if outcome.catalog is not None:
-        for kind in ("domain", "entity", "dimension", "time_dimension", "measure", "metric", "relationship"):
+        for kind in KINDS:
             counts[kind] = len(mio.list_objects(outcome, kind))
     return _render(
         request,
